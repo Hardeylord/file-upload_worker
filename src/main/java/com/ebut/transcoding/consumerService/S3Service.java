@@ -8,6 +8,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -52,14 +53,26 @@ public class S3Service {
             throw new RuntimeException(e);
         }
     }
+    public void uploadTranscode(String keyPrefix, Path transcodeDir) {
+        try (Stream<Path> filesPath = Files.walk(transcodeDir)) {
 
-    public void uploadTranscode(String Key, Path transcodeDIR) {
-        try (Stream<Path> filesPath = Files.walk(transcodeDIR)) {
             filesPath
                     .filter(Files::isRegularFile)
-                    .forEach(file->uploadToS3(file, Key, bucket));
+                    .forEach(file -> {
+
+                        String relativePath =
+                                transcodeDir
+                                        .relativize(file)
+                                        .toString()
+                                        .replace(File.separator, "/");
+
+                        String s3Key = keyPrefix + relativePath;
+
+                        uploadToS3(file, s3Key, bucket);
+                    });
+
         } catch (S3Exception | IOException e) {
-            log.info("UPLOADING FAILED");
+            log.error("UPLOADING FAILED", e);
             throw new RuntimeException(e);
         }
     }

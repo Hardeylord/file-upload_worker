@@ -1,0 +1,42 @@
+
+services:
+  transcodingWorker:
+    build: .
+    ports:
+      - "8081:8081"
+    depends_on:
+      - database
+    env_file:
+      - .env
+    environment:
+      SPRING_DATASOURCE_URL: ${POSTGRES_HOST}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PWD}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USERNAME}
+      SPRING_REDIS_CLOUD_HOST: ${REDIS_HOST}
+      SPRING_REDIS_CLOUD_PORT: ${REDIS_PORT}
+
+  database:
+    container_name: worker_pgSQL
+    image: pgvector/pgvector:pg18
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: uploads
+      POSTGRES_PASSWORD: 1234
+      POSTGRES_USER: postgres
+    volumes:
+     - db_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: worker_redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+
+
+volumes:
+  db_data:
+  redis_data:

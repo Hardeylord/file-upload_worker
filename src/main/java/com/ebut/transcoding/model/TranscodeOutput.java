@@ -5,8 +5,8 @@ import java.util.List;
 
 public record TranscodeOutput(
         List<String> resolution,
-        Long fileSize,
         double duration,
-        Path output
+        Path output,
+        Path audioFile
 ) {
 }

@@ -17,17 +17,6 @@ public interface UploadsRepo extends JpaRepository<Uploads, String> {
 
     @Modifying
     @Transactional
-    @Query("DELETE FROM Uploads u WHERE u.uploadId= :uploadId")
-    void deleteByUploadId(@Param("uploadId") String uploadId);
-
-    Optional<Uploads> findByUploadId(String uploadId);
-    @Modifying
-    @Transactional
-    @Query("UPDATE Uploads u SET u.status= 'COMPLETING' WHERE u.uploadId = :uploadId AND u.status != 'COMPLETING' ")
-    int markCompleting(@Param("uploadId") String uploadId);
-
-    @Modifying
-    @Transactional
     @Query("UPDATE Uploads u SET u.status= 'PROCESSING' WHERE u.uploadId = :uploadId AND u.status = 'QUEUED' ")
     int markProcessing(@Param("uploadId") String uploadId);
 
@@ -35,4 +24,9 @@ public interface UploadsRepo extends JpaRepository<Uploads, String> {
     @Transactional
     @Query("UPDATE Uploads u SET u.status= 'FAILED' WHERE u.uploadId = :uploadId")
     void marFailed(@Param("uploadId") String uploadId);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE Uploads u SET u.status= 'READY' WHERE u.uploadId = :uploadId")
+    void markCompleted(@Param("uploadId") String uploadId);
 }

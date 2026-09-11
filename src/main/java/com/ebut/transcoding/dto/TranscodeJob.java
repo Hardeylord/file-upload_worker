@@ -8,8 +8,8 @@ import java.util.UUID;
 @Data
 @AllArgsConstructor
 public class TranscodeJob {
-    private String jobId;
-    private String type;
     private String videoId;
+    private String type;
+    private String uploadId;
     private String input;
 }
