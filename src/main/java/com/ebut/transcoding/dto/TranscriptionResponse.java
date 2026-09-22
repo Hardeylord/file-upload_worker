@@ -2,11 +2,16 @@ package com.ebut.transcoding.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.annotation.Nullable;
+
 import java.util.List;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TranscriptionResponse(
-        List<Candidate> candidates
+        @Nullable
+        List<Candidate> candidates,
+        Boolean error,
+        String message
 ) {
     public record Candidate(
             Content content

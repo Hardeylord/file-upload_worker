@@ -53,7 +53,8 @@ public class S3Service {
             throw new RuntimeException(e);
         }
     }
-    public void uploadTranscode(String keyPrefix, Path transcodeDir) {
+    public void uploadTranscode(String keyPrefix, Path transcodeDir, String videoId) {
+        log.info("UPLOADING [job={}] FROM [Location={}] TO S3 BUCKET", videoId, transcodeDir);
         try (Stream<Path> filesPath = Files.walk(transcodeDir)) {
 
             filesPath
@@ -72,13 +73,13 @@ public class S3Service {
                     });
 
         } catch (S3Exception | IOException e) {
-            log.error("UPLOADING FAILED", e);
+            log.error("UPLOADING [job={}] FAILED",videoId, e);
             throw new RuntimeException(e);
         }
     }
 
     public void uploadToS3(Path file, String key, String bucket) {
-        log.info("UPLOADING {}", file.getFileName());
+//        log.info("UPLOADING {}", file.getFileName());
         s3Client.putObject(
                 PutObjectRequest.builder()
                         .bucket(bucket)

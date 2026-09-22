@@ -31,6 +31,13 @@
 		<aws.java.sdk.version>2.44.7</aws.java.sdk.version>
 	</properties>
 	<dependencies>
+
+		<dependency>
+			<groupId>io.github.ilyakastsenevich</groupId>
+			<artifactId>dot-env-file-loader-spring-boot-starter</artifactId>
+			<version>1.0.0</version>
+			<scope>compile</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter</artifactId>

@@ -1,13 +1,15 @@
 package com.ebut.transcoding.dto;
+
 import java.util.ArrayList;
 import java.util.List;
 
 public class SubtitleGenerator {
 
-    public record SentenceCaption(String text, String startOffset, String endOffset) {}
+    // Record using Double / double values to directly match JPA Entity fields
+    public record SentenceCaption(String text, double startOffset, double endOffset) {}
 
     /**
-     * Groups word timestamps into chunks based on fixed time intervals (e.g. 15 seconds).
+     * Groups word timestamps into chunks based on fixed time intervals (e.g. 15.0 seconds).
      */
     public static List<SentenceCaption> groupWordsByInterval(
             List<TranscriptionResponse.WordInfo> words,
@@ -19,7 +21,7 @@ public class SubtitleGenerator {
         }
 
         StringBuilder currentChunk = new StringBuilder();
-        double chunkStartTime = parseOffsetToSeconds(words.get(0).startOffset());
+        double chunkStartTime = parseOffsetToSeconds(words.getFirst().startOffset());
         double chunkEndTime = chunkStartTime;
 
         for (int i = 0; i < words.size(); i++) {
@@ -27,16 +29,15 @@ public class SubtitleGenerator {
             double wordStart = parseOffsetToSeconds(wordInfo.startOffset());
             double wordEnd = parseOffsetToSeconds(wordInfo.endOffset());
 
-            // Check if adding this word exceeds the 15-second window
+            // Check if adding this word exceeds the interval window
             if (!currentChunk.isEmpty() && (wordEnd - chunkStartTime >= intervalSeconds)) {
-                // Save current accumulated interval
                 captions.add(new SentenceCaption(
                         currentChunk.toString().trim(),
-                        formatSecondsToTimestamp(chunkStartTime),
-                        formatSecondsToTimestamp(chunkEndTime)
+                        chunkStartTime,
+                        chunkEndTime
                 ));
 
-                // Reset for the next 15-second interval
+                // Reset for the next interval
                 currentChunk.setLength(0);
                 chunkStartTime = wordStart;
             }
@@ -51,8 +52,8 @@ public class SubtitleGenerator {
             if (i == words.size() - 1 && !currentChunk.isEmpty()) {
                 captions.add(new SentenceCaption(
                         currentChunk.toString().trim(),
-                        formatSecondsToTimestamp(chunkStartTime),
-                        formatSecondsToTimestamp(chunkEndTime)
+                        chunkStartTime,
+                        chunkEndTime
                 ));
             }
         }
@@ -61,30 +62,14 @@ public class SubtitleGenerator {
     }
 
     /**
-     * Converts Gemini timestamp strings like "7.700s" or "15s" to double values (e.g. 7.7).
+     * Safely converts Gemini timestamp strings like "7.700s" or "15s" into double seconds.
      */
-    private static double parseOffsetToSeconds(String offset) {
+    public static double parseOffsetToSeconds(String offset) {
         if (offset == null || offset.isBlank()) return 0.0;
         try {
             return Double.parseDouble(offset.replace("s", "").trim());
         } catch (NumberFormatException e) {
             return 0.0;
         }
-    }
-
-    /**
-     * Formats seconds into clean YouTube-style timestamps (HH:mm:ss.SSS).
-     */
-    private static String formatSecondsToTimestamp(double totalSeconds) {
-        long millis = Math.round(totalSeconds * 1000);
-        long hours = millis / 3600000;
-        long minutes = (millis % 3600000) / 60000;
-        long seconds = (millis % 60000) / 1000;
-        long ms = millis % 1000;
-
-        if (hours > 0) {
-            return String.format("%02d:%02d:%02d.%03d", hours, minutes, seconds, ms);
-        }
-        return String.format("%02d:%02d.%03d", minutes, seconds, ms);
     }
 }

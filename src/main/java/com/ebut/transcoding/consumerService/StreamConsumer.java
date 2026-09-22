@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.concurrent.ThreadPoolExecutor;
 
 @Slf4j
 @Component
@@ -28,8 +29,10 @@ public class StreamConsumer implements StreamListener<String, MapRecord<String, 
     private final RedisTemplate<String, Object> redisTemplate;
     private final JobRegistry jobRegistry;
     private final TranscodingQueue transcodingQueue;
+    private final AudioService audioService;
+    private final ThreadPoolExecutor threadPoolExecutor;
 
-    public StreamConsumer(S3Service s3Service, TranscodingTestRunner transcodingTestRunner, UploadsRepo uploadsRepo, VideoRepo videoRepo, RedisTemplate<String, Object> redisTemplate, JobRegistry jobRegistry, TranscodingQueue transcodingQueue) {
+    public StreamConsumer(S3Service s3Service, TranscodingTestRunner transcodingTestRunner, UploadsRepo uploadsRepo, VideoRepo videoRepo, RedisTemplate<String, Object> redisTemplate, JobRegistry jobRegistry, TranscodingQueue transcodingQueue, AudioService audioService, ThreadPoolExecutor threadPoolExecutor) {
         this.s3Service = s3Service;
         this.transcodingTestRunner = transcodingTestRunner;
         this.uploadsRepo = uploadsRepo;
@@ -37,11 +40,12 @@ public class StreamConsumer implements StreamListener<String, MapRecord<String, 
         this.redisTemplate = redisTemplate;
         this.jobRegistry = jobRegistry;
         this.transcodingQueue = transcodingQueue;
+        this.audioService = audioService;
+        this.threadPoolExecutor = threadPoolExecutor;
     }
 
     @Override
     public void onMessage(MapRecord<String, String, String> message) {
-
         RecordId recordId = message.getId();
         String videoId = message.getValue().get("videoId").replace("\"", "");
         String type = message.getValue().get("type").replace("\"", "");
@@ -49,34 +53,45 @@ public class StreamConsumer implements StreamListener<String, MapRecord<String, 
         String filename = message.getValue().get("input").replace("\"", "");
 
         var job = new TranscodeJob(videoId, type, uploadId, filename);
-        log.info("PROCESSING VIDE0 {}", filename);
+        log.info("[job={}] video processing started [video={}]", videoId, filename);
         int markedProcessing = videoRepo.markProcessing(videoId);
         if (markedProcessing == 0) {
-            log.warn("Could not mark video {} as PROCESSING", uploadId);
+            log.warn("Could not mark video {} as PROCESSING, [uploadREF={}]", videoId, uploadId);
             return;
         }
         try {
-            log.info("DOWNLOADING {}", filename);
+            log.info("[job={}] Downloading video", videoId);
             Path videoDIR = s3Service.downloadVideo(job);
-            log.info("VIDEO DOWNLOADED, NOW TRANSCODING...");
-            var transcodeOutput = transcodingTestRunner.transcode(videoDIR);
-            log.info("VIDEO TRANSCODE SUCCESSFULLY");
-            s3Service.uploadTranscode(filePath(filename), transcodeOutput.output());
-            log.info("VIDEO TRANSCODE UPLOADED");
+            log.info("VIDEO [job={}] DOWNLOADED SUCCESSFULLY TO [location ={}], NOW TRANSCODING...", videoId, videoDIR);
+            var transcodeOutput = transcodingTestRunner.transcode(videoDIR, videoId);
+            log.info("VIDEO [job={}] TRANSCODE SUCCESSFULLY", videoId);
+//            perform audio transcription
+            threadPoolExecutor.submit(()-> {
+                try {
+                    log.info("AUDIO TRANSCRIPTION for [job={}] started", videoId);
+                    audioService.transcribeAudio(transcodeOutput.audioFile(), videoId);
+                    log.info("AUDIO TRANSCRIPTION SUCCESSFUL [job={}]", videoId);
+                } catch (Exception e) {
+                    log.error("UNABLE TO COMPLETE AUDIO TRANSCRIPTION", e);
+                }
+            });
+            s3Service.uploadTranscode(filePath(filename), transcodeOutput.output(), videoId);
+            log.info("VIDEO TRANSCODE FOR [job={}] UPLOADED", videoId);
             syncToDB(transcodeOutput, videoId, filePath(filename));
-            log.info("VIDEO SYNCED WITH DATABASE");
+            log.info("VIDEO {} SYNCED TO DATABASE", videoId);
 //            uploadsRepo.markCompleted(uploadId);
             jobRegistry.markCompleted(videoId);
             XACK(recordId);
         } catch (Exception e) {
             Optional<JobRecord> jobRecord = jobRegistry.findRecord(videoId);
             if (jobRecord.isEmpty()) {
-                log.warn("VIDEO NOT AVAILABLE {}", videoId);
+                log.error("VIDEO NOT AVAILABLE {}", videoId, e);
                 return;
             }
             int totalAttempts = jobRecord.get().attempts();
             int maxAttempts = jobRecord.get().maxAttempts();
             if (totalAttempts < maxAttempts) {
+                log.warn("VIDEO [job={}] RETRYING ", videoId, e);
                 jobRegistry.markError(videoId,"FFMPEG FAILED","RETRYING");
                 transcodingQueue.enqueue(new TranscodeJob(videoId, type, uploadId, filename));
                 XACK(recordId);
@@ -84,11 +99,13 @@ public class StreamConsumer implements StreamListener<String, MapRecord<String, 
 //                sendToDeadLetterQueue()
                 XACK(recordId);
                 videoRepo.markFailed(videoId);
+                log.warn("VIDEO [job={}] FAILED ", videoId, e);
             }
         }
     }
 
     private void syncToDB(TranscodeOutput transcodeOutput, String videoId, String masterPlaylist) {
+        log.info("SYNCING [job={}] TO DATABASE", videoId);
         Video video = videoRepo.findById(videoId).orElseThrow(() -> new RuntimeException("NO SUCH VIDEO"));
         video.setResolutions(transcodeOutput.resolution());
         video.setDuration(transcodeOutput.duration());

@@ -1,5 +1,6 @@
 package com.ebut.transcoding.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -20,14 +21,13 @@ import java.time.Duration;
 
 @Configuration
 public class RedisConfig {
-//    private final StreamListener<String, MapRecord<String, String, String>> streamListener;
-//    public RedisConfig(StreamListener<String, MapRecord<String, String, String>> streamListener) {
-//        this.streamListener = streamListener;
-//    }
 
-    String host =System.getenv("REDIS_HOST");
-    String port =System.getenv("REDIS_PORT");
-    String password =System.getenv("REDIS_PASSWORD");
+    @Value("${REDIS_HOST}")
+    private String host;
+    @Value("${REDIS_PORT}")
+    private String port;
+    @Value("${REDIS_PASSWORD}")
+    private String password;
 
     @Bean
     public RedisConnectionFactory connectionFactory () {
