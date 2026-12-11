@@ -2,6 +2,7 @@ package com.ebut.transcoding.consumerService;
 
 import com.ebut.transcoding.dto.TranscodeJob;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -20,7 +21,7 @@ import java.util.stream.Stream;
 public class S3Service {
     private final S3Client s3Client;
     private final String bucket = System.getenv("AWS_BUCKET");
-    public S3Service(S3Client s3Client) {
+    public S3Service(@Qualifier("CloudFlare_CLIENT") S3Client s3Client) {
         this.s3Client = s3Client;
     }
 
